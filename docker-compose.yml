@@ -1,0 +1,51 @@
+name: formula-uno
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: formula_uno
+      POSTGRES_USER: formula_uno
+      # Solo para desarrollo: la base no publica ningún puerto fuera de Docker.
+      POSTGRES_PASSWORD: formula_uno
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U formula_uno -d formula_uno"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    init: true
+    environment:
+      DATABASE_URL: postgres://formula_uno:formula_uno@db:5432/formula_uno
+    ports:
+      # Visible en la red local para que un teléfono físico pueda sincronizar.
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Rust sin instalar compiladores en Windows: `docker compose run --rm cargo test`.
+  cargo:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: toolchain
+    entrypoint: ["cargo"]
+    environment:
+      CARGO_TARGET_DIR: /target
+    volumes:
+      - .:/app
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-target:/target
+
+volumes:
+  db-data:
+  cargo-registry:
+  cargo-target:
